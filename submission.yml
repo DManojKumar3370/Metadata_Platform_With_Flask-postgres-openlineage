@@ -1,0 +1,163 @@
+---
+# Metadata Platform Submission Configuration
+# This file defines commands for setup, execution, and validation
+
+project_name: "Data Metadata Platform with Flask, Postgres, and OpenLineage"
+project_description: "A mini data platform featuring metadata catalog, data quality monitoring, and data lineage tracking"
+
+# Setup commands to prepare the environment
+setup:
+  description: "Setup the environment and start services"
+  commands:
+    - command: "docker-compose up -d db"
+      description: "Start PostgreSQL database"
+      timeout: 60
+
+    - command: "docker-compose up -d api"
+      description: "Start Flask API service"
+      timeout: 120
+      wait_for_health: "http://localhost:5000/health"
+
+    - command: "sleep 10"
+      description: "Wait for services to be fully ready"
+
+# Execution commands to run the pipeline
+execution:
+  description: "Execute the data pipeline"
+  commands:
+    - command: "docker-compose run --rm -e METADATA_API_URL=http://api:5000 pipeline python run_pipeline.py"
+      description: "Run data processing pipeline"
+      timeout: 300
+      shell: "bash"
+
+# Validation commands to test the system
+validation:
+  description: "Validate the platform functionality"
+  commands:
+    - command: "python tests/validate_api.py"
+      description: "Run API validation tests"
+      timeout: 120
+      shell: "bash"
+
+# Cleanup commands
+cleanup:
+  description: "Cleanup and stop services"
+  commands:
+    - command: "docker-compose down"
+      description: "Stop and remove all containers"
+      timeout: 60
+
+# Expected outcomes
+expected_outcomes:
+  - "API service is running and healthy on port 5000"
+  - "PostgreSQL database is initialized with metadata schema"
+  - "Dataset is successfully registered in the metadata catalog"
+  - "Data quality checks are executed and results persisted"
+  - "OpenLineage events are generated and consumed"
+  - "Lineage graph is populated in the database"
+  - "All validation tests pass"
+
+# Environment variables
+environment:
+  DATABASE_URL: "postgresql://metadata_user:metadata_password@db:5432/metadata_db"
+  METADATA_API_URL: "http://api:5000"
+  DATASET_PATH: "/data/en.openfoodfacts.org.products.csv"
+  OUTPUT_DATASET_PATH: "/data/processed_products.csv"
+  FLASK_ENV: "production"
+
+# Docker configuration
+docker:
+  compose_file: "docker-compose.yml"
+  services:
+    - db
+    - api
+    - pipeline
+
+# API endpoints to verify
+api_endpoints:
+  - path: "/health"
+    method: "GET"
+    expected_status: 200
+    description: "Health check endpoint"
+
+  - path: "/datasets"
+    method: "POST"
+    expected_status: 201
+    description: "Create dataset endpoint"
+
+  - path: "/datasets/{id}"
+    method: "GET"
+    expected_status: 200
+    description: "Get dataset metadata endpoint"
+
+  - path: "/datasets/{id}/lineage"
+    method: "GET"
+    expected_status: 200
+    description: "Get dataset lineage endpoint"
+
+  - path: "/search"
+    method: "GET"
+    expected_status: 200
+    description: "Search datasets endpoint"
+
+  - path: "/jobs"
+    method: "POST"
+    expected_status: 201
+    description: "Create job endpoint"
+
+  - path: "/runs"
+    method: "POST"
+    expected_status: 201
+    description: "Create run endpoint"
+
+  - path: "/openlineage/events"
+    method: "POST"
+    expected_status: 200
+    description: "Consume OpenLineage events endpoint"
+
+# Data quality checks configuration
+data_quality:
+  framework: "Soda Core"
+  checks:
+    - name: "no_null_in_key_columns"
+      type: "NOT_NULL"
+      expected: "pass"
+
+    - name: "column_uniqueness"
+      type: "UNIQUE"
+      expected: "pass"
+
+    - name: "row_count_check"
+      type: "ROW_COUNT"
+      expected: "pass"
+
+    - name: "column_count_check"
+      type: "COLUMN_COUNT"
+      expected: "pass"
+
+    - name: "data_completeness"
+      type: "COMPLETENESS"
+      expected: "pass"
+
+# Database schema verification
+database:
+  tables:
+    - datasets
+    - columns
+    - jobs
+    - runs
+    - data_quality_checks
+    - data_quality_results
+    - lineage_edges
+    - column_statistics
+    - dataset_tags
+
+# Deliverables
+deliverables:
+  - "Flask REST API with PostgreSQL database"
+  - "Data processing pipeline with OpenLineage integration"
+  - "Data quality framework integration"
+  - "Docker containerization with docker-compose orchestration"
+  - "Comprehensive test suite"
+  - "API documentation"
+  - "Architecture documentation"

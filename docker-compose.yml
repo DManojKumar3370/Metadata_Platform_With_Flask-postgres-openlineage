@@ -1,0 +1,63 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: metadata_db
+      POSTGRES_USER: metadata_user
+      POSTGRES_PASSWORD: metadata_password
+    volumes:
+      - ./db_init:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metadata_user -d metadata_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - metadata_network
+
+  api:
+    build: ./api_service
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql://metadata_user:metadata_password@db:5432/metadata_db
+      FLASK_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - metadata_network
+    restart: on-failure
+
+  pipeline:
+    build: ./pipeline_service
+    environment:
+      METADATA_API_URL: http://api:5000
+      DATASET_PATH: /data/en.openfoodfacts.org.products.csv
+      OUTPUT_DATASET_PATH: /data/processed_products.csv
+    volumes:
+      - ./data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - metadata_network
+    profiles:
+      - pipeline
+
+volumes:
+  postgres_data:
+
+networks:
+  metadata_network:
+    driver: bridge
